@@ -11,6 +11,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-config.js';
 const MAX_FILE_BYTES = 100 * 1024 * 1024; // same limit as the cc-chat bucket
 const POLL_MS = 12000;
 const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', agent: 'Agent' };
+const NOTE_DEFAULT = 'Enter an email. If a login already uses that email, we add that login as it is. If not, enter a password and we create a new login.';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -535,7 +536,6 @@ async function onSend(event) {
   event.preventDefault();
   if (sending || !me) return;
   const ta = $('#msg-text');
-  const status = $('#chat-status');
   let text = ta.value.trim();
   const format = $('#msg-format').value;
   if (format === 'code' && text) text = '```\n' + text + '\n```';
@@ -768,22 +768,72 @@ function memberEl(m) {
   return row;
 }
 
+function setAccountNote(text) {
+  const el = $('#account-note');
+  if (el) el.textContent = text;
+}
+
+/** On email blur: tell the admin whether the login already exists. */
+async function checkMemberEmail() {
+  if (!isAdmin()) return;
+  const email = $('#new-email').value.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setAccountNote(NOTE_DEFAULT); return; }
+  try {
+    const chk = await adminCall({ action: 'check_account', email });
+    if ($('#new-email').value.trim().toLowerCase() !== email) return;
+    if (chk.member) {
+      setAccountNote(chk.disabled
+        ? `${email} is already a team member, but the account is disabled. Use Enable in the list below.`
+        : `${email} is already a team member.`);
+    } else if (chk.exists) {
+      setAccountNote('This email already has a login. Leave the password empty and press Add member to add it.');
+    } else {
+      setAccountNote('New email. Enter a password of at least 8 characters and we create a new login.');
+    }
+  } catch {
+    setAccountNote(NOTE_DEFAULT);
+  }
+}
+
 async function onCreateMember(event) {
   event.preventDefault();
   if (!isAdmin()) return;
   const name = $('#new-name').value.trim();
-  const email = $('#new-email').value.trim();
+  const email = $('#new-email').value.trim().toLowerCase();
   const password = $('#new-password').value;
   const role = $('#new-role').value;
   const btn = $('#btn-create');
   if (!email) { setMembersStatus('Enter an email address.', 'error'); return; }
-  if (password.length < 8) { setMembersStatus('Use a password with at least 8 characters.', 'error'); return; }
   btn.disabled = true;
-  setMembersStatus('Creating the account…');
+  setMembersStatus('Checking the email…');
   try {
+    const chk = await adminCall({ action: 'check_account', email });
+    if (chk.member) {
+      setMembersStatus(chk.disabled
+        ? `${email} is already a team member, but the account is disabled. Use Enable in the list below.`
+        : `${email} is already a team member.`, 'error');
+      return;
+    }
+    if (chk.exists) {
+      setMembersStatus('Existing login found. Adding it to the team…');
+      await adminCall({ action: 'create_member', email, role, display_name: name });
+      event.target.reset();
+      setAccountNote(NOTE_DEFAULT);
+      setMembersStatus(`${email} was added as ${ROLE_LABEL[role] || role}. The existing login and password did not change.`, 'ok');
+      await loadMembers();
+      return;
+    }
+    if (password.length < 8) {
+      setAccountNote('New email. Enter a password of at least 8 characters and we create a new login.');
+      setMembersStatus('No login uses this email yet. Enter a password of at least 8 characters to create one.', 'error');
+      $('#new-password').focus();
+      return;
+    }
+    setMembersStatus('Creating the new login…');
     await adminCall({ action: 'create_member', email, password, role, display_name: name });
     event.target.reset();
-    setMembersStatus(`Account created for ${email}. Share the password with them directly.`, 'ok');
+    setAccountNote(NOTE_DEFAULT);
+    setMembersStatus(`New account created for ${email}. Share the password with them directly.`, 'ok');
     await loadMembers();
   } catch (err) {
     setMembersStatus(err.message, 'error');
@@ -805,6 +855,8 @@ function bindEvents() {
   $('#btn-members-refresh').addEventListener('click', loadMembers);
   $('#composer').addEventListener('submit', onSend);
   $('#create-form').addEventListener('submit', onCreateMember);
+  $('#new-email').addEventListener('blur', checkMemberEmail);
+  $('#new-email').addEventListener('input', () => setAccountNote(NOTE_DEFAULT));
 
   $('#btn-attach').addEventListener('click', () => $('#file-input').click());
   $('#file-input').addEventListener('change', (event) => {
