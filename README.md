@@ -38,8 +38,8 @@ There is nothing to install and nothing to build.
 ```
 index.html              builder page, About section, import notes
 admin.html              private team area (meta robots noindex, nofollow)
-_headers                Cloudflare Pages header: X-Robots-Tag noindex on /admin.html
-robots.txt              disallows /admin.html for crawlers
+_headers                Cloudflare Pages header: X-Robots-Tag noindex on /admin and /admin.html
+robots.txt              disallows /admin and /admin.html for crawlers
 css/styles.css          builder styles (system fonts only)
 css/extra.css           style picker and admin link
 css/admin.css           team chat styles
@@ -145,7 +145,7 @@ backpacks, tools and colours; the Low Poly style wraps them unchanged.
 ## Team chat (`admin.html`)
 
 - Sign in with Supabase Auth (email + password). No public sign-up: the owner
-  and admins create accounts in the Members panel.
+  and admins add accounts in the Members panel.
 - The owner account is `joseph@joemobetta.com` (role `owner`). Owner and admin
   accounts see the Members panel; agents can chat and upload only.
 - Chat: chronological list with sender name, role badge, time, text and
@@ -153,9 +153,12 @@ backpacks, tools and colours; the Low Poly style wraps them unchanged.
   format switch (Ctrl/Cmd+Enter sends). Attachments support single or many
   files, multi-select, drag and drop, image previews, and signed download links
   for every file. The per-file limit is 100 MB (bucket `cc-chat`).
-- Owner/admins can create agent or admin accounts, change role, disable /
-  enable and remove. The owner row is protected on the server: it cannot be
-  changed, disabled or removed. Members cannot change their own membership.
+- Owner/admins add members from the Members tab. Enter an email: if a login
+  already uses that email, that login is added to the team as it is (same
+  password) with the chosen role. If no login uses the email, enter a password
+  and a new login is created. They can also change role, disable / enable and
+  remove. The owner row is protected on the server: it cannot be changed,
+  disabled or removed. Members cannot change their own membership.
 - Data lives in `public.cc_members`, `public.cc_messages`, `public.cc_attachments`
   (prefix `cc_`, separate from the other apps' `jm_` and `team_` tables) and the
   private bucket `cc-chat`. Row level security allows only active, signed-in
