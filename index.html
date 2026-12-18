@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Low Poly Character Builder — free GLB maker for Unity and Godot</title>
-  <meta name="description" content="Build a low poly game character in your browser. Pick head, hair, outfit and gear, then download the character as a .glb file ready for Unity or Godot.">
+  <title>Character Builder — low poly and anime GLB maker for Unity and Godot</title>
+  <meta name="description" content="Build a low poly or anime game character in your browser. Pick head, hair, outfit and gear, then download the character as a .glb file ready for Unity or Godot.">
   <meta name="theme-color" content="#f3f1ec">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c9481f'/%3E%3Cpath d='M16 5.5l8.5 4.9v9.4L16 24.7 7.5 19.8v-9.4z' fill='%23fff'/%3E%3Cpath d='M7.5 10.4L16 15.3l8.5-4.9M16 15.3v9.4' fill='none' stroke='%23c9481f' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./css/styles.css">
+  <link rel="stylesheet" href="./css/extra.css">
   <link rel="modulepreload" href="./vendor/three/three.module.min.js">
   <script type="importmap">
     {
@@ -23,26 +24,25 @@
   <a class="skip-link" href="#controls">Skip to character controls</a>
 
   <header class="site-header">
-    <a class="brand" href="./" aria-label="Low Poly Character Builder, back to the top">
+    <a class="brand" href="./" aria-label="Character Builder, back to the top">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
         <rect width="32" height="32" rx="9" fill="#c9481f"/>
         <path d="M16 5.5l8.5 4.9v9.4L16 24.7 7.5 19.8v-9.4z" fill="#fff"/>
         <path d="M7.5 10.4L16 15.3l8.5-4.9M16 15.3v9.4" fill="none" stroke="#c9481f" stroke-width="1.7" stroke-linejoin="round"/>
       </svg>
-      <span class="brand-text"><strong>Low Poly</strong> Character Builder</span>
+      <span class="brand-text"><strong>Character</strong> Builder</span>
     </a>
-    <!-- When this tool sits inside the special-effects site, add a link back to the gallery here, for example:
-         <a href="../">Special effects gallery</a> -->
     <nav class="site-nav" aria-label="Page sections">
       <a href="#builder">Builder</a>
       <a href="#export">Export</a>
       <a href="#about">How it works</a>
+      <a class="admin-link" href="./admin.html">Admin</a>
     </nav>
   </header>
 
   <div class="intro">
-    <h1>Build a low poly character. Take it into your game.</h1>
-    <p>Pick the parts, watch the character change, then download one .glb file that opens in Unity and Godot.</p>
+    <h1>Build a character. Take it into your game.</h1>
+    <p>Pick a style and the parts, watch the character change, then download one .glb file that opens in Unity and Godot.</p>
   </div>
 
   <main class="workspace" id="builder">
@@ -74,6 +74,7 @@
     </section>
 
     <section class="panel" id="controls" aria-label="Character controls">
+      <div class="style-bar" id="style-picker" role="group" aria-label="Character type"></div>
       <div class="tabs" id="tabs" role="tablist" aria-label="Character parts"></div>
       <div class="panel-body" id="panel-body"></div>
       <div class="panel-foot">
@@ -96,17 +97,17 @@
   <section class="about" id="about" aria-labelledby="about-title">
     <div class="about-inner">
       <p class="eyebrow">About · How it works</p>
-      <h2 id="about-title">A low poly character maker that runs fully in your browser</h2>
-      <p class="lead">Pick a head, hair, outfit and gear. The 3D view updates as you click. When the character looks right, download it as one .glb file and drop it into Unity or Godot.</p>
+      <h2 id="about-title">A character maker that runs fully in your browser</h2>
+      <p class="lead">Pick a style: Low Poly or Anime. Then choose a head, hair, outfit and gear. The 3D view updates as you click. When the character looks right, download it as one .glb file and drop it into Unity or Godot.</p>
 
       <div class="about-grid">
         <article>
           <h3>What you get</h3>
           <ul>
             <li><strong>One .glb file.</strong> Standard glTF 2.0 binary. No textures and no extra files.</li>
+            <li><strong>Two styles.</strong> <em>Low Poly</em> is a chunky flat-shaded character under 2,000 triangles. <em>Anime</em> is a toon character with big eyes, cel-shaded colours and anime hair.</li>
             <li><strong>Real scale.</strong> About 1.8 m tall. Feet rest on the ground at the origin (0, 0, 0). The character faces forward (+Z).</li>
-            <li><strong>Clean names.</strong> One <code>Character</code> root with named parts like <code>Head</code>, <code>Arm_L</code>, <code>Leg_R</code>, <code>Shoe_L</code> and named colours like <code>Skin</code>, <code>Hair</code>, <code>Pants</code>.</li>
-            <li><strong>Light and flat.</strong> Under 2,000 triangles and about 60–110 KB. Flat colours only, so it fits any low poly game.</li>
+            <li><strong>Clean names.</strong> One <code>Character</code> root with named parts like <code>Head</code>, <code>Arm_L</code>, <code>Leg_R</code>, <code>Shoe_L</code> and named materials like <code>Skin</code>, <code>Hair</code>, <code>Leggings</code>.</li>
             <li><strong>A static model.</strong> No skeleton and no animation. Use it as a prop, an NPC, a player stand-in or a base for your own rig.</li>
           </ul>
         </article>
@@ -132,9 +133,9 @@
         <article>
           <h3>Share, reset and grow</h3>
           <ul>
-            <li><strong>Share links.</strong> Your choices are stored in the link address itself. Send the link and the other person sees the same character. Nothing is uploaded or saved on a server.</li>
-            <li><strong>Reset any time.</strong> Reset brings back the starter character. Randomize rolls a new one.</li>
-            <li><strong>Easy to extend.</strong> Every style lives in one data file (<code>src/parts.js</code>). New hair, outfits and gear are simple additions, so style packs can be added over time.</li>
+            <li><strong>Share links.</strong> Your choices are stored in the link address itself. Send the link and the other person sees the same character, in the same style. Nothing is uploaded or saved on a server.</li>
+            <li><strong>Reset any time.</strong> Reset brings back the starter character for the current style. Randomize rolls a new one.</li>
+            <li><strong>Easy to extend.</strong> Styles are small modules in <code>src/styles/</code>. New hair, outfits and gear are simple additions. See <code>STYLES.md</code> in the repository for the steps and a plan for realistic characters.</li>
           </ul>
         </article>
       </div>
@@ -142,8 +143,8 @@
   </section>
 
   <footer class="site-footer">
-    <span>Low Poly Character Builder · Built by Joegetta MoBetta LLC</span>
-    <span>Runs in your browser. No sign-up, no uploads.</span>
+    <span>Character Builder · Built by Joegetta MoBetta LLC</span>
+    <span>Runs in your browser. No sign-up, no uploads. <a href="./admin.html">Team admin</a></span>
   </footer>
 
   <div class="visually-hidden" id="sr-status" role="status" aria-live="polite"></div>
