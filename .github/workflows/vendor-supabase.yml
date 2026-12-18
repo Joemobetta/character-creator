@@ -1,0 +1,27 @@
+name: Vendor supabase-js (one time)
+
+on:
+  push:
+    paths:
+      - .github/workflows/vendor-supabase.yml
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download supabase-js 2.120.1 and commit it
+        run: |
+          set -euo pipefail
+          mkdir -p vendor/supabase
+          curl -fsSL -o vendor/supabase/supabase.min.js "https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"
+          echo "cd6b2c20154d569a06b18f3e73493db0e2d59b2ae44dd8317a046a8613ca5246  vendor/supabase/supabase.min.js" | sha256sum -c -
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/supabase/supabase.min.js
+          if git diff --cached --quiet; then echo "Already up to date"; exit 0; fi
+          git commit -m "Vendor supabase-js 2.120.1 UMD build for the admin page"
+          git push
