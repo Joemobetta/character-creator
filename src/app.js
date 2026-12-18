@@ -1,18 +1,17 @@
 // ============================================================================
 //  app.js — 3D stage, controls panel, share links and GLB export.
+//  Works with any style in ./styles/index.js. The style decides the parts,
+//  the materials and the character builder; this file stays generic.
 // ============================================================================
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import {
-  CATEGORIES, DEFAULT_CONFIG, OPTION_SETS, OPTION_CONTROLS, COLOR_CONTROLS,
-  cloneConfig, normalizeConfig, randomConfig, encodeConfig, decodeConfig,
-} from './parts.js';
-import { createMaterials, applyColors, buildCharacter, disposeCharacter } from './builder.js';
+import { STYLES, getStyle } from './styles/index.js';
+import { cloneConfig, normalizeConfig, randomConfig, encodeConfig, decodeConfig } from './styles/kit.js';
+import { disposeCharacter } from './builder.js';
 
-const FILE_NAME = 'lowpoly-character.glb';
 const $ = (sel, root = document) => root.querySelector(sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -24,7 +23,8 @@ const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 //  State
 // ---------------------------------------------------------------------------
 
-let config = readHashConfig() || cloneConfig(DEFAULT_CONFIG);
+let config = readHashConfig() || normalizeConfig(null, getStyle('lowpoly'));
+let style = getStyle(config.style);
 
 let renderer = null;
 let scene = null;
@@ -46,11 +46,11 @@ let resumeTimer = 0;
 
 function readHashConfig() {
   const match = /(?:^#|&)c=([A-Za-z0-9_-]+)/.exec(window.location.hash || '');
-  return match ? decodeConfig(match[1]) : null;
+  return match ? decodeConfig(match[1], getStyle) : null;
 }
 
 function writeHash() {
-  const code = 'c=' + encodeConfig(config);
+  const code = 'c=' + encodeConfig(config, style);
   try {
     window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + code);
   } catch {
@@ -60,7 +60,7 @@ function writeHash() {
 }
 
 function shareUrl() {
-  return window.location.href.split('#')[0] + '#c=' + encodeConfig(config);
+  return window.location.href.split('#')[0] + '#c=' + encodeConfig(config, style);
 }
 
 // ---------------------------------------------------------------------------
@@ -160,9 +160,9 @@ function initScene() {
   scene.add(blob);
 
   // --- Character ---
-  materials = createMaterials();
-  applyColors(materials, config);
-  character = buildCharacter(config, materials);
+  materials = style.createMaterials();
+  style.applyColors(materials, config);
+  character = style.build(config, materials);
   scene.add(character);
 
   // --- Controls events ---
@@ -277,7 +277,7 @@ function onCanvasKey(event) {
 
 function rebuildCharacter() {
   if (!webglOk) return;
-  const next = buildCharacter(config, materials);
+  const next = style.build(config, materials);
   scene.remove(character);
   disposeCharacter(character);
   character = next;
@@ -301,7 +301,49 @@ if (typeof motionQuery.addEventListener === 'function') {
 }
 
 // ---------------------------------------------------------------------------
-//  Controls panel (built from the CATEGORIES list in parts.js)
+//  Style picker
+// ---------------------------------------------------------------------------
+
+function buildStylePicker() {
+  const bar = $('#style-picker');
+  if (!bar) return;
+  bar.textContent = '';
+  for (const s of STYLES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'style-btn';
+    btn.dataset.style = s.id;
+    btn.setAttribute('aria-pressed', s.id === style.id ? 'true' : 'false');
+    btn.title = s.blurb;
+    const name = document.createElement('span');
+    name.className = 'style-btn-name';
+    name.textContent = s.name;
+    const blurb = document.createElement('span');
+    blurb.className = 'style-btn-blurb';
+    blurb.textContent = s.blurb;
+    btn.append(name, blurb);
+    btn.addEventListener('click', () => switchStyle(s.id));
+    bar.append(btn);
+  }
+}
+
+function switchStyle(id) {
+  if (id === style.id) return;
+  style = getStyle(id);
+  config = normalizeConfig(null, style);
+  materials = style.createMaterials();
+  style.applyColors(materials, config);
+  rebuildCharacter();
+  buildControlsPanel();
+  buildStylePicker();
+  syncUI();
+  writeHash();
+  setExportStatus(`${style.name} style loaded. Pick the parts, then download the .glb.`, '');
+  announce(`${style.name} style loaded.`);
+}
+
+// ---------------------------------------------------------------------------
+//  Controls panel (built from the style's category list)
 // ---------------------------------------------------------------------------
 
 const ui = { buttons: [], tabs: [], panels: [] };
@@ -309,8 +351,13 @@ const ui = { buttons: [], tabs: [], panels: [] };
 function buildControlsPanel() {
   const tablist = $('#tabs');
   const body = $('#panel-body');
+  tablist.textContent = '';
+  body.textContent = '';
+  ui.buttons.length = 0;
+  ui.tabs.length = 0;
+  ui.panels.length = 0;
 
-  CATEGORIES.forEach((cat, index) => {
+  style.categories.forEach((cat, index) => {
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.className = 'tab';
@@ -335,7 +382,10 @@ function buildControlsPanel() {
     ui.panels.push(panel);
   });
 
-  tablist.addEventListener('keydown', onTabKey);
+  if (!tablist.dataset.bound) {
+    tablist.addEventListener('keydown', onTabKey);
+    tablist.dataset.bound = '1';
+  }
 }
 
 function selectTab(index, focusTab) {
@@ -416,11 +466,11 @@ function syncUI() {
   for (const b of ui.buttons) {
     b.el.setAttribute('aria-pressed', config[b.key] === b.value ? 'true' : 'false');
   }
-  for (const ctrl of OPTION_CONTROLS) {
-    const selected = OPTION_SETS[ctrl.key].find((o) => o.id === config[ctrl.key]);
+  for (const ctrl of style.optionControls) {
+    const selected = style.optionSets[ctrl.key].find((o) => o.id === config[ctrl.key]);
     setValueLabel(ctrl.key, selected ? selected.name : '');
   }
-  for (const ctrl of COLOR_CONTROLS) {
+  for (const ctrl of style.colorControls) {
     const match = ctrl.palette.find((c) => c.hex.toLowerCase() === config[ctrl.key]);
     setValueLabel(ctrl.key, match ? match.name : config[ctrl.key]);
   }
@@ -443,7 +493,7 @@ function setValue(key, value, rebuild) {
 
 function commit(rebuild) {
   if (webglOk) {
-    applyColors(materials, config);
+    style.applyColors(materials, config);
     if (rebuild) rebuildCharacter();
     needsRender = true;
   }
@@ -452,13 +502,13 @@ function commit(rebuild) {
 }
 
 function onRandomize() {
-  config = randomConfig();
+  config = randomConfig(style);
   commit(true);
   announce('New random character.');
 }
 
 function onReset() {
-  config = cloneConfig(DEFAULT_CONFIG);
+  config = normalizeConfig(null, style);
   commit(true);
   announce('Character reset to the starter look.');
   setExportStatus('Character reset to the starter look.', '');
@@ -467,8 +517,19 @@ function onReset() {
 function onHashChange() {
   const next = readHashConfig();
   if (!next) return;
+  const changedStyle = next.style !== style.id;
   config = next;
-  commit(true);
+  if (changedStyle) {
+    style = getStyle(config.style);
+    materials = style.createMaterials();
+    style.applyColors(materials, config);
+    rebuildCharacter();
+    buildControlsPanel();
+    buildStylePicker();
+    syncUI();
+  } else {
+    commit(true);
+  }
   announce('Character loaded from the link.');
 }
 
@@ -533,9 +594,32 @@ async function onShare() {
 //  GLB export (and reload check with GLTFLoader)
 // ---------------------------------------------------------------------------
 
+/**
+ * Styles with toon materials (like Anime) give each preview material a
+ * standard material in userData.exportMaterial. glTF has no toon material,
+ * so the export swaps to those for the parse and swaps back afterwards.
+ */
+function swapForExport(root) {
+  const backup = [];
+  root.traverse((o) => {
+    if (o.isMesh && o.material && o.material.userData && o.material.userData.exportMaterial) {
+      backup.push([o, o.material]);
+      o.material = o.material.userData.exportMaterial;
+    }
+  });
+  return () => {
+    for (const [o, mat] of backup) o.material = mat;
+  };
+}
+
 async function buildGLB() {
   const exporter = new GLTFExporter();
-  return exporter.parseAsync(character, { binary: true, onlyVisible: true });
+  const restore = swapForExport(character);
+  try {
+    return await exporter.parseAsync(character, { binary: true, onlyVisible: true });
+  } finally {
+    restore();
+  }
 }
 
 /** Load the exported bytes back and report what a game engine will see. */
@@ -575,6 +659,7 @@ async function onDownload() {
   const btn = $('#btn-download');
   const label = $('#btn-download-label');
   if (!webglOk || btn.disabled) return;
+  const fileBase = style.fileBase;
   btn.disabled = true;
   if (label) label.textContent = 'Building .glb…';
   setExportStatus('Building your .glb file…', '');
@@ -583,17 +668,18 @@ async function onDownload() {
     const info = await inspectGLB(buffer);
     const sane = info.meshes > 0
       && Math.abs(info.minY) < 0.02
-      && info.maxY > 1.7
-      && info.maxY < 2.2;
+      && info.maxY > 1.6
+      && info.maxY < 2.3;
     if (!sane) {
       throw new Error(`the reload check failed (${info.meshes} meshes, feet at ${info.minY.toFixed(2)}, top at ${info.maxY.toFixed(2)})`);
     }
 
+    const fileName = `${fileBase}.glb`;
     const blob = new Blob([buffer], { type: 'model/gltf-binary' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = FILE_NAME;
+    a.download = fileName;
     a.rel = 'noopener';
     document.body.append(a);
     a.click();
@@ -602,11 +688,11 @@ async function onDownload() {
 
     const kb = Math.max(1, Math.round(buffer.byteLength / 1024));
     setExportStatus(
-      `${FILE_NAME} saved: ${kb} KB, ${Math.round(info.triangles).toLocaleString('en-US')} triangles, ${info.meshes} named meshes, `
+      `${fileName} saved: ${kb} KB, ${Math.round(info.triangles).toLocaleString('en-US')} triangles, ${info.meshes} named meshes, `
       + `${info.height.toFixed(2)} m tall with gear, feet at 0. Reload check passed.`,
       'ok',
     );
-    announce(`Download started: ${FILE_NAME}.`);
+    announce(`Download started: ${fileName}.`);
   } catch (err) {
     console.error('GLB export failed:', err);
     setExportStatus('The .glb file could not be made. ' + (err && err.message ? err.message : String(err)), 'error');
@@ -621,6 +707,7 @@ async function onDownload() {
 // ---------------------------------------------------------------------------
 
 function init() {
+  buildStylePicker();
   buildControlsPanel();
   syncUI();
 
@@ -654,6 +741,8 @@ function init() {
   // Small handle for debugging and automated checks.
   window.characterBuilder = {
     getConfig: () => cloneConfig(config),
+    getStyleId: () => style.id,
+    switchStyle,
     buildGLB,
     inspectGLB,
   };
