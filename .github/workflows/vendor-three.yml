@@ -1,0 +1,43 @@
+name: vendor-three
+
+# One-time helper: downloads the pinned three.js r170 files from unpkg, checks
+# their checksums and commits them to vendor/three. Delete after it has run.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vendor-three.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download pinned three.js r170 files and verify checksums
+        run: |
+          set -euo pipefail
+          base="https://unpkg.com/three@0.170.0"
+          mkdir -p vendor/three/addons/controls vendor/three/addons/exporters vendor/three/addons/loaders vendor/three/addons/utils
+          curl -fsSL -o vendor/three/three.module.min.js "$base/build/three.module.min.js"
+          curl -fsSL -o vendor/three/addons/controls/OrbitControls.js "$base/examples/jsm/controls/OrbitControls.js"
+          curl -fsSL -o vendor/three/addons/exporters/GLTFExporter.js "$base/examples/jsm/exporters/GLTFExporter.js"
+          curl -fsSL -o vendor/three/addons/loaders/GLTFLoader.js "$base/examples/jsm/loaders/GLTFLoader.js"
+          curl -fsSL -o vendor/three/addons/utils/BufferGeometryUtils.js "$base/examples/jsm/utils/BufferGeometryUtils.js"
+          (cd vendor/three && printf '%s\n' \
+            "08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7  three.module.min.js" \
+            "80efaadea4f8a636a65fb0bd08bfef62f3d93a0bb94e2e7500f23176c5c07f4e  addons/controls/OrbitControls.js" \
+            "76526d2be01c3fdf17c8efcf7c1c67dfd1ef30ede3196865eb69fa49196f80aa  addons/exporters/GLTFExporter.js" \
+            "45139faddd5aaf48ed2d62203d976e5cbd703db1a592de40527f9f6cf58abd44  addons/loaders/GLTFLoader.js" \
+            "c25b7930e570e9ec56173cd3b866ec8d2e10016630db3937efb439daf1cedbf6  addons/utils/BufferGeometryUtils.js" | sha256sum -c -)
+      - name: Commit vendor files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/three
+          git commit -m "Vendor three.js r170 files for offline use"
+          git push
