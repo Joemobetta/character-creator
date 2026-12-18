@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Low Poly Character Builder — free GLB maker for Unity and Godot</title>
+  <meta name="description" content="Build a low poly game character in your browser. Pick head, hair, outfit and gear, then download the character as a .glb file ready for Unity or Godot.">
+  <meta name="theme-color" content="#f3f1ec">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c9481f'/%3E%3Cpath d='M16 5.5l8.5 4.9v9.4L16 24.7 7.5 19.8v-9.4z' fill='%23fff'/%3E%3Cpath d='M7.5 10.4L16 15.3l8.5-4.9M16 15.3v9.4' fill='none' stroke='%23c9481f' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/styles.css">
+  <link rel="modulepreload" href="./vendor/three/three.module.min.js">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#controls">Skip to character controls</a>
+
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="Low Poly Character Builder, back to the top">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect width="32" height="32" rx="9" fill="#c9481f"/>
+        <path d="M16 5.5l8.5 4.9v9.4L16 24.7 7.5 19.8v-9.4z" fill="#fff"/>
+        <path d="M7.5 10.4L16 15.3l8.5-4.9M16 15.3v9.4" fill="none" stroke="#c9481f" stroke-width="1.7" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-text"><strong>Low Poly</strong> Character Builder</span>
+    </a>
+    <!-- When this tool sits inside the special-effects site, add a link back to the gallery here, for example:
+         <a href="../">Special effects gallery</a> -->
+    <nav class="site-nav" aria-label="Page sections">
+      <a href="#builder">Builder</a>
+      <a href="#export">Export</a>
+      <a href="#about">How it works</a>
+    </nav>
+  </header>
+
+  <div class="intro">
+    <h1>Build a low poly character. Take it into your game.</h1>
+    <p>Pick the parts, watch the character change, then download one .glb file that opens in Unity and Godot.</p>
+  </div>
+
+  <main class="workspace" id="builder">
+    <section class="viewer" aria-label="Character preview and download">
+      <div class="stage" id="stage">
+        <canvas id="view" tabindex="0" role="img"
+          aria-label="3D preview of your character. Drag or use the arrow keys to turn it. Scroll, pinch, or press plus and minus to zoom."></canvas>
+        <p class="stage-hint" id="stage-hint">Drag to rotate · Scroll to zoom</p>
+        <div class="stage-fallback" id="stage-fallback" hidden>
+          <p><strong>The 3D view needs WebGL.</strong></p>
+          <p>Turn on WebGL or open this page in a newer browser. The controls still work, but you cannot download a character without the preview.</p>
+        </div>
+      </div>
+
+      <div class="export-bar" id="export">
+        <div class="export-actions">
+          <button class="btn btn-primary" id="btn-download" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+            <span id="btn-download-label">Download .glb</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-share" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg>
+            <span id="btn-share-label">Copy share link</span>
+          </button>
+        </div>
+        <p class="export-status" id="export-status" role="status" aria-live="polite">Your character is about 1.8 m tall with feet at the origin. The download is checked before it is saved.</p>
+        <p class="import-note"><strong>Unity:</strong> add the free glTFast package (<code>com.unity.cloud.gltfast</code>), then drop the .glb into <code>Assets</code>. <strong>Godot:</strong> drop the .glb into your project folder, then drag the scene into your level. <a href="#about">Full steps</a></p>
+      </div>
+    </section>
+
+    <section class="panel" id="controls" aria-label="Character controls">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Character parts"></div>
+      <div class="panel-body" id="panel-body"></div>
+      <div class="panel-foot">
+        <button class="btn btn-primary" id="btn-randomize" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.35" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.35" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.35" fill="currentColor" stroke="none"/></svg>
+          Randomize
+        </button>
+        <button class="btn btn-ghost" id="btn-reset" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5a8 8 0 111.6 8.8"/><path d="M5 4.5v4.5h4.5"/></svg>
+          Reset
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <noscript>
+    <p class="noscript">This character builder needs JavaScript and WebGL to draw and export the character.</p>
+  </noscript>
+
+  <section class="about" id="about" aria-labelledby="about-title">
+    <div class="about-inner">
+      <p class="eyebrow">About · How it works</p>
+      <h2 id="about-title">A low poly character maker that runs fully in your browser</h2>
+      <p class="lead">Pick a head, hair, outfit and gear. The 3D view updates as you click. When the character looks right, download it as one .glb file and drop it into Unity or Godot.</p>
+
+      <div class="about-grid">
+        <article>
+          <h3>What you get</h3>
+          <ul>
+            <li><strong>One .glb file.</strong> Standard glTF 2.0 binary. No textures and no extra files.</li>
+            <li><strong>Real scale.</strong> About 1.8 m tall. Feet rest on the ground at the origin (0, 0, 0). The character faces forward (+Z).</li>
+            <li><strong>Clean names.</strong> One <code>Character</code> root with named parts like <code>Head</code>, <code>Arm_L</code>, <code>Leg_R</code>, <code>Shoe_L</code> and named colours like <code>Skin</code>, <code>Hair</code>, <code>Pants</code>.</li>
+            <li><strong>Light and flat.</strong> Under 2,000 triangles and about 60–110 KB. Flat colours only, so it fits any low poly game.</li>
+            <li><strong>A static model.</strong> No skeleton and no animation. Use it as a prop, an NPC, a player stand-in or a base for your own rig.</li>
+          </ul>
+        </article>
+
+        <article>
+          <h3>Import into Unity</h3>
+          <ol>
+            <li>Unity does not read .glb files on its own. Add Unity's free <strong>glTFast</strong> package: open <em>Window → Package Manager</em>, click <strong>+</strong>, choose <em>Add package by name…</em> and enter <code>com.unity.cloud.gltfast</code>.</li>
+            <li>Drag the downloaded .glb into your project's <code>Assets</code> folder. glTFast imports it as a prefab with meshes and materials.</li>
+            <li>Drag the prefab into your scene. One Unity unit is one metre, so the character is about 1.8 units tall and stands on the origin.</li>
+          </ol>
+        </article>
+
+        <article>
+          <h3>Import into Godot</h3>
+          <ol>
+            <li>Copy the downloaded .glb into your Godot project folder. Godot imports it as a 3D scene.</li>
+            <li>Drag the scene from the FileSystem dock into your level, or right-click it and choose <em>New Inherited Scene</em> to edit it.</li>
+            <li>One Godot unit is one metre, so the character is about 1.8 units tall. Add your own <code>CharacterBody3D</code> or <code>StaticBody3D</code> with a collision shape around it.</li>
+          </ol>
+        </article>
+
+        <article>
+          <h3>Share, reset and grow</h3>
+          <ul>
+            <li><strong>Share links.</strong> Your choices are stored in the link address itself. Send the link and the other person sees the same character. Nothing is uploaded or saved on a server.</li>
+            <li><strong>Reset any time.</strong> Reset brings back the starter character. Randomize rolls a new one.</li>
+            <li><strong>Easy to extend.</strong> Every style lives in one data file (<code>src/parts.js</code>). New hair, outfits and gear are simple additions, so style packs can be added over time.</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <span>Low Poly Character Builder · Built by Joegetta MoBetta LLC</span>
+    <span>Runs in your browser. No sign-up, no uploads.</span>
+  </footer>
+
+  <div class="visually-hidden" id="sr-status" role="status" aria-live="polite"></div>
+</body>
+</html>
