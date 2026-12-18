@@ -1,15 +1,23 @@
-# Low Poly Character Builder
+# Character Builder
 
-A browser tool that builds a low poly game character from simple shapes and
-downloads it as a single `.glb` file for Unity or Godot. Built by Joegetta
-MoBetta LLC.
+A browser tool that builds a game character from simple shapes and downloads it
+as a single `.glb` file for Unity or Godot. Built by Joegetta MoBetta LLC.
 
-- No build step, no framework, no server code. Plain HTML, CSS and JavaScript.
-- Three.js r170 is **vendored locally** in `vendor/three/`, so the tool works
-  offline and has no CDN or font dependency.
-- Every part is generated in code. There are no external art files.
-- The page also verifies each exported `.glb` by loading it back with
-  `GLTFLoader` before saving.
+- Two character styles: **Low Poly** (the original flat-shaded builder) and
+  **Anime** (toon look, big eyes, cel-shaded colours, anime hair and outfits).
+- No build step, no framework, no server code for the builder. Plain HTML, CSS
+  and JavaScript.
+- Three.js r170 is **vendored locally** in `vendor/three/`, so the builder has
+  no CDN or font dependency. Every part is generated in code. There are no
+  external art files.
+- The page verifies each exported `.glb` by loading it back with `GLTFLoader`
+  before saving.
+- A private **team chat** lives at `admin.html` (Supabase Auth, `cc_*` tables,
+  private `cc-chat` bucket). Visitors to the builder never log in and nothing
+  about their character leaves the browser.
+
+Live site: https://character-creator-5fm.pages.dev
+Repo: https://github.com/Joemobetta/character-creator
 
 ## Run it
 
@@ -19,7 +27,8 @@ The page uses ES modules and an import map, so it must be served over HTTP
 ```bash
 # any static server works, for example:
 python3 -m http.server 3000
-# then open http://localhost:3000
+# then open http://localhost:3000        (builder)
+# and  http://localhost:3000/admin.html  (team chat)
 ```
 
 There is nothing to install and nothing to build.
@@ -27,40 +36,60 @@ There is nothing to install and nothing to build.
 ## Files
 
 ```
-index.html              page markup, About section, import notes
-css/styles.css          all styles (system fonts only)
-src/parts.js            THE DATA FILE: colours, part styles, control schema, config helpers
-src/shapes.js           low poly geometry helpers (box, frustum, taper, ico, cone, dome) + mesh()
-src/builder.js          turns a config into the named THREE.Group "Character"
-src/app.js              3D stage, controls panel, share links, GLB export + reload check
+index.html              builder page, About section, import notes
+admin.html              private team area (meta robots noindex, nofollow)
+_headers                Cloudflare Pages header: X-Robots-Tag noindex on /admin.html
+robots.txt              disallows /admin.html for crawlers
+css/styles.css          builder styles (system fonts only)
+css/extra.css           style picker and admin link
+css/admin.css           team chat styles
+src/parts.js            Low Poly DATA: colours, part styles, control schema
+src/shapes.js           geometry helpers (box, frustum, taper, ico, cone, dome, mesh)
+src/builder.js          Low Poly assembly: config -> named THREE.Group "Character"
+src/styles/kit.js       shared style helpers: normalize, random, share code
+src/styles/lowpoly.js   the Low Poly style wrapper (uses parts.js + builder.js)
+src/styles/anime.js     the Anime style: parts, toon materials, assembly
+src/styles/index.js     style registry (STYLES)
+src/app.js              3D stage, style picker, controls panel, share links, GLB export
+src/supabase-config.js  public Supabase URL + anon key (safe for the browser)
+src/admin.js            team sign-in, chat, uploads, members panel
 vendor/three/           three.js r170: three.module.min.js + OrbitControls, GLTFExporter,
                         GLTFLoader, BufferGeometryUtils
+vendor/supabase/        supabase-js 2.x UMD build (used by admin.html only)
+supabase/schema.sql     cc_* tables, row level security, cc-chat bucket policies
+supabase/functions/cc-admin/index.ts   Edge Function for member management
+STYLES.md               how to add a style, and the plan for realistic characters
 ```
 
 All paths are relative, so the folder can be dropped into a sub-folder of
-another static site (for example `special-effects/character-creator/`).
+another static site (for example `special-effects/character-builder/`).
 
 ## How it works
 
-1. `config` is one flat object with 15 keys, for example
-   `{ head: 'round', hair: 'short', hairColor: '#5a3a24', outfit: 'tee', ... }`.
+1. `config` is one flat object, for example
+   `{ style: 'lowpoly', head: 'round', hair: 'short', hairColor: '#5a3a24', ... }`.
    Option keys hold style ids; colour keys hold `#rrggbb` values.
-2. `builder.js` → `buildCharacter(config, materials)` picks one style from each
-   list in `parts.js`, calls its `build(ctx)` and returns one `THREE.Group`
-   named `Character`. Style changes rebuild the group; colour changes only
-   recolour the shared materials.
-3. `app.js` shows that group on a stage with OrbitControls, builds the controls
-   panel from `CATEGORIES` in `parts.js`, keeps the URL hash in sync, and
-   exports the group with `GLTFExporter`.
+2. Each style in `src/styles/` exposes `categories` (the controls schema),
+   `defaults`, `createMaterials()`, `applyColors(materials, config)` and
+   `build(config, materials)`. `src/styles/kit.js` derives the option sets and
+   palettes from `categories`, and handles normalize / random / share code.
+3. `app.js` shows the character on a stage with OrbitControls, builds the
+   style picker and the controls panel from the current style, keeps the URL
+   hash in sync, and exports the group with `GLTFExporter`.
 
 ### Model facts
 
-- Scale: metres. The character is about 1.80 m tall (up to ~2.0 m with a hat).
-  The soles rest on `y = 0`, centred on the origin. It faces `+Z`.
+- Scale: metres. Characters are about 1.80–1.90 m tall with gear. The soles
+  rest on `y = 0`, centred on the origin. Characters face `+Z`.
 - Geometry is flat-shaded, non-indexed triangles, so the browser preview looks
   the same as the file in Unity and Godot.
-- Typical export: 500–900 triangles, 20–40 meshes, 60–110 KB, 8–10 materials,
-  no textures, no cameras, no lights, no animations, no skins.
+- Low Poly export: about 500–900 triangles, 20–40 meshes, 60–110 KB, 8–10
+  materials. Anime export: about 1,000–1,500 triangles, 40–60 meshes,
+  110–170 KB, 11–12 materials. No textures, cameras, lights or animations.
+- Anime preview uses `MeshToonMaterial` with a 3-step gradient map. glTF has no
+  toon material, so each toon material carries a standard twin in
+  `userData.exportMaterial`; the export swaps to the twins and swaps back. The
+  `.glb` uses standard PBR materials with the same names.
 
 ### Node names in the `.glb`
 
@@ -70,145 +99,96 @@ Character
 ├─ Hips
 ├─ Leg_L, Leg_R
 ├─ Shoe_L, Shoe_R   Shoe_L_Sole, Shoe_L_Upper, ...
-├─ Arm_L            Sleeve_L, Forearm_L (tee only), Hand_L
-├─ Arm_R            Sleeve_R, Hand_R, Tool > Sword_Grip, Sword_Blade, ...
-├─ Head             Neck, Head_Base, Jaw (blocky), Eye_L, Eye_R,
-│                   Hair > Hair_Cap, Hair_Spike_1, ...
+├─ Arm_L            Sleeve_L, Forearm_L (tee / school uniform), Hand_L
+├─ Arm_R            Sleeve_R, Hand_R, Tool > Sword_Grip, ...   (Low Poly tools)
+├─ Head             Neck, Head_Base, Jaw, Eye_L, Eye_R, Mouth (Anime),
+│                   Eyes_L / Eyes_R groups (Anime), Hair > Hair_Cap, ...
 │                   Hat  > Hat_Dome, Hat_Brim, ...
 └─ Backpack         Pack / Roll, Pack_Strap_L, Pack_Strap_R     (optional)
 ```
 
-Material names: `Skin`, `Hair`, `Clothing_Main` (outfit main colour),
+Low Poly materials: `Skin`, `Hair`, `Clothing_Main` (outfit main colour),
 `Clothing_Trim` (trim / second shirt colour), `Pants`, `Shoes`, `Gear` (hat and
 backpack), `Tool`, `Eyes`, `Flame` (torch only).
+
+Anime materials: `Skin`, `Hair`, `Clothing_Main`, `Clothing_Trim`, `Leggings`
+(legs / socks), `Shoes`, `Gear` (bag), `Eye_White`, `Iris`, `Eye_Lash`,
+`Eye_Shine`, `Mouth`.
 
 ### Export and the reload check
 
 `Download .glb` runs `GLTFExporter.parseAsync(character, { binary: true })`,
 then loads the bytes back with `new GLTFLoader().parseAsync(buffer, '')`. The
 download only starts when the reloaded scene has meshes, feet within 2 cm of
-`y = 0`, and a top between 1.7 m and 2.2 m. The status line shows the file size,
-triangle count, mesh count and height that the check found.
+`y = 0`, and a top between 1.6 m and 2.3 m. The status line shows the file size,
+triangle count, mesh count and height that the check found. File names:
+`lowpoly-character.glb` or `anime-character.glb`.
 
 ### Share links
 
 The whole config is encoded as compact JSON → base64url and kept in the URL
-hash: `#c=eyJoZWFkIjoicm91bmQiLC...`. The address bar is updated on every
-change, including the first load. `Copy share link` copies the current URL. On load (and on `hashchange`)
-the page decodes the hash and fills in any invalid or missing value with the
-default. Nothing is uploaded or stored on a server.
+hash: `#c=eyJzdHlsZSI6Imxvd3BvbHkiLC...`. The address bar is updated on every
+change, including the first load. `Copy share link` copies the current URL. On
+load (and on `hashchange`) the page decodes the hash, picks the style (default
+`lowpoly` for old links without a `style` key) and fills in any invalid or
+missing value with the style defaults. Nothing is uploaded or stored on a
+server.
 
-## Adding styles and packs
+## Styles and packs
 
-Everything lives in `src/parts.js`. Each style is a plain object:
+See **STYLES.md** for the style interface, how to add a style or character
+type, and the honest plan for realistic characters (external `.glb` models,
+PBR textures, a model picker). `src/parts.js` and `src/builder.js` still hold
+the original Low Poly data and docs on adding hair, hats, outfits, shoes,
+backpacks, tools and colours; the Low Poly style wraps them unchanged.
 
-```js
-{ id: 'unique-id', name: 'Label shown in the panel', build(ctx) { return [ /* meshes */ ]; } }
-```
+## Team chat (`admin.html`)
 
-`build(ctx)` returns meshes or groups made with the helpers from `shapes.js`
-(`box`, `frustum`, `taper`, `ico`, `cone`, `cyl`, `dome`, `mesh`). Every mesh
-needs a unique `name`; groups get a name too. `ctx` gives you:
+- Sign in with Supabase Auth (email + password). No public sign-up: the owner
+  and admins create accounts in the Members panel.
+- The owner account is `joseph@joemobetta.com` (role `owner`). Owner and admin
+  accounts see the Members panel; agents can chat and upload only.
+- Chat: chronological list with sender name, role badge, time, text and
+  fenced code blocks with Copy buttons. The composer has a Text / Code block
+  format switch (Ctrl/Cmd+Enter sends). Attachments support single or many
+  files, multi-select, drag and drop, image previews, and signed download links
+  for every file. The per-file limit is 100 MB (bucket `cc-chat`).
+- Owner/admins can create agent or admin accounts, change role, disable /
+  enable and remove. The owner row is protected on the server: it cannot be
+  changed, disabled or removed. Members cannot change their own membership.
+- Data lives in `public.cc_members`, `public.cc_messages`, `public.cc_attachments`
+  (prefix `cc_`, separate from the other apps' `jm_` and `team_` tables) and the
+  private bucket `cc-chat`. Row level security allows only active, signed-in
+  members to read or write; anonymous requests are denied. Account changes go
+  through the `cc-admin` Edge Function, which checks the caller's role with the
+  service key on the server.
+- The client holds only the Supabase URL and the public anon key
+  (`src/supabase-config.js`). No service key or secret is in the repo or the
+  browser. The Edge Function reads its service key from the Supabase secret
+  `CC_SERVICE_KEY` (dashboard → Edge Functions → Secrets), falling back to the
+  built-in `SUPABASE_SERVICE_ROLE_KEY`.
+- Setup files: `supabase/schema.sql` (tables, functions, grants, RLS, bucket,
+  storage policies, owner row) and `supabase/functions/cc-admin/index.ts`.
 
-| field | meaning |
-| --- | --- |
-| `ctx.m` | shared materials: `skin`, `hair`, `outfit`, `accent`, `pants`, `shoes`, `gear`, `tool`, `eyes`, `flame` |
-| `ctx.fit` | head numbers: `cy` centre height, `top`, `rad` radius for headwear, `side` half-width at the ears, `face` front Z, `eyeY`, `eyeX` |
-| `ctx.covered` | `true` when the current hat sets `coversTop: true` (hide hair that would poke through) |
-| `ctx.frontZ(y)` / `ctx.frontSlope` | Z of the chest front at height `y`, for straps and badges |
+### If the team chat ever needs to be rebuilt
 
-Useful coordinates: torso spans `y = 0.86 … 1.46`; shoulders/arm pivots sit at
-`(±0.365, 1.39, 0)`; the arm hangs down `-Y` and the hand centre is at arm-local
-`(0, -0.555, 0)`; legs are at `x = ±0.128`, `y = 0.10 … 0.88`; shoes rest on
-`y = 0`; the head sits above `y = 1.49` and hair/hats use `ctx.fit`.
-
-Add an option's weight with `randomWeight` (default 1). `None` options use
-`0.35`, so `Randomize` picks them less often.
-
-### Add a hair style
-
-```js
-// in HAIRS
-{
-  id: 'pigtails', name: 'Pigtails',
-  build(ctx) {
-    if (ctx.covered) return [];            // hidden under a hat
-    const f = ctx.fit;
-    return [
-      hairCap(ctx),                         // shared helper in parts.js
-      mesh('Hair_Tail_L', ico(f.rad * 0.42, 1), ctx.m.hair, [-(f.side + 0.10), f.cy - 0.02, -0.03]),
-      mesh('Hair_Tail_R', ico(f.rad * 0.42, 1), ctx.m.hair, [(f.side + 0.10), f.cy - 0.02, -0.03]),
-    ];
-  },
-},
-```
-
-The Hair style and Hair colour controls update automatically.
-
-### Add a hat
-
-Add to `HATS`. Set `coversTop: true` if the hat hides the top of the hair.
-`f.rad` is the head radius to fit around, `rim` is usually
-`f.eyeY + 0.055`.
-
-### Add an outfit
-
-Add to `OUTFITS` with three parts:
-
-```js
-{
-  id: 'hoodie', name: 'Hoodie',
-  bareForearm: false,          // true = show skin below the sleeve
-  front: [0.213, 0.163],       // chest front Z at the top and at the waist (for straps)
-  build(ctx) { return group('Torso', mesh('Torso_Hoodie', frustum(0.62, 0.44, 0.47, 0.34, 0.60), ctx.m.outfit, [0, 1.16, 0])); },
-  sleeve(ctx, side) { return [mesh(`Sleeve_${side}`, frustum(0.19, 0.185, 0.155, 0.155, 0.50), ctx.m.outfit, [0, -0.25, 0])]; },
-},
-```
-
-`build` returns the torso group; `sleeve(ctx, 'L' | 'R')` returns arm-local
-meshes (shoulder at `0,0,0`, arm pointing down `-Y`).
-
-### Add a head, shoes, backpack or tool
-
-- `HEADS`: give a `fit` block (see the existing three) and return the skull
-  meshes. Eyes and the neck are added by `builder.js` from `fit`.
-- `SHOE_STYLES`: `build(ctx, side, x)` returns the meshes for one foot, `x` is
-  the foot's X offset.
-- `BACKPACKS`: `build(ctx)` returns a group named `Backpack` or `null`.
-- `TOOLS`: `build(ctx)` returns a group named `Tool` or `null`. Origin = the
-  grip inside the right hand, tool points up `+Y`. `builder.js` positions it.
-
-### Add colours
-
-Add `{ name, hex }` entries to the matching list (`SKIN_TONES`, `HAIR_COLORS`,
-`OUTFIT_COLORS`, `ACCENT_COLORS`, `PANTS_COLORS`, `SHOE_COLORS`,
-`GEAR_COLORS`, `TOOL_COLORS`). To add a whole new colour control, add an entry
-to a category in `CATEGORIES` with `{ type: 'color', key, label, palette }`,
-add the key to `DEFAULT_CONFIG`, and map it to a material in `COLOR_MATERIALS`.
-
-### Add a whole new part category (new tab)
-
-1. Add the style list and export it from `parts.js`.
-2. Add `{ id, label, controls: [...] }` to `CATEGORIES`, add the option key to
-   `OPTION_SETS` and its default to `DEFAULT_CONFIG`.
-3. If it needs its own paint, add a material slot in `MATERIAL_DEFS` in
-   `builder.js` and use `ctx.m.<slot>` in the builder.
-4. Build and attach it in `buildCharacter()` in `builder.js`.
-
-No UI code changes are needed: the tabs, chips and swatches are generated from
-`CATEGORIES`.
+1. Run `supabase/schema.sql` in the Supabase SQL editor.
+2. Set the secret `CC_SERVICE_KEY` to the project's `service_role` key.
+3. Deploy the Edge Function `cc-admin` with `supabase/functions/cc-admin/index.ts`
+   (JWT verification on).
+4. The owner signs in at `/admin.html` with `joseph@joemobetta.com` and the
+   existing Supabase password for that account.
 
 ## Deploy
 
 No build step is required, so any static host works.
 
-- **Cloudflare Pages**: connect the repo (or use Direct Upload with `wrangler
-  pages deploy . --project-name <name>`). Build command: none. Build output
-  directory: the folder that contains `index.html` (repo root here).
-- **Beside the special-effects gallery**: copy `index.html`, `css/`, `src/` and
-  `vendor/` into `character-creator/` inside the gallery site, then link to
-  `character-creator/` from the gallery (and add a link back to the gallery in
-  the header nav of `index.html`).
+- **Cloudflare Pages**: connected to the repo (project `character-creator`).
+  Build command: none. Output directory: `/` (repo root). Every push to `main`
+  deploys automatically.
+- **Beside the special-effects gallery**: copy the repo contents into
+  `character-builder/` inside the gallery site, then link to it from the
+  gallery.
 
 ## Accessibility and performance
 
@@ -220,13 +200,18 @@ No build step is required, so any static host works.
   while the page is open) and CSS transitions.
 - Auto-rotate pauses while the user drags and resumes 2.5 s after release.
 - Rendering is on demand when the camera is still (no wasted frames).
-- No external requests, no web fonts, no images. Three.js is ~0.7 MB minified
-  and should be served with gzip or Brotli (Cloudflare does this by default).
-- `window.characterBuilder` exposes `getConfig()`, `buildGLB()` and
-  `inspectGLB(buffer)` for debugging and automated checks.
+- The builder makes no external requests and loads no web fonts or images.
+  `admin.html` loads Supabase only on that page.
+- `window.characterBuilder` exposes `getConfig()`, `getStyleId()`,
+  `switchStyle(id)`, `buildGLB()` and `inspectGLB(buffer)` for debugging and
+  automated checks.
 
 ## Limits
 
-- The model is static: no skeleton, no animation, flat colours only.
+- The stylised models are static: no skeleton, no animation, flat colours
+  only. Realistic characters are a separate, model-file based plan in
+  STYLES.md.
 - The preview and the download need WebGL. Without it the page shows a short
   message and turns the download off.
+- The team chat refreshes every 12 s while the tab is visible (and on Refresh);
+  there is no live push.
