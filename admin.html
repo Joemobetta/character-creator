@@ -82,11 +82,12 @@
           <button class="btn-small" id="btn-members-refresh" type="button">Refresh</button>
         </div>
         <form class="create-card" id="create-form" novalidate>
-          <h2>Create an account</h2>
+          <h2>Add a team member</h2>
+          <p class="muted small" id="account-note">Enter an email. If a login already uses that email, we add that login as it is. If not, enter a password and we create a new login.</p>
           <div class="field-grid">
             <label for="new-name">Display name<input id="new-name" type="text" maxlength="80" autocomplete="off" placeholder="For example: Sam"></label>
             <label for="new-email">Email<input id="new-email" type="email" required autocomplete="off" placeholder="name@example.com"></label>
-            <label for="new-password">Temporary password<input id="new-password" type="text" minlength="8" required autocomplete="off" placeholder="At least 8 characters"></label>
+            <label for="new-password">Password (new login only)<input id="new-password" type="text" minlength="8" autocomplete="off" placeholder="Leave empty for an existing login"></label>
             <label for="new-role">Role
               <select id="new-role">
                 <option value="agent">Agent</option>
@@ -94,7 +95,7 @@
               </select>
             </label>
           </div>
-          <button class="btn-primary" type="submit" id="btn-create">Create account</button>
+          <button class="btn-primary" type="submit" id="btn-create">Add member</button>
           <p class="form-status" id="members-status" role="status" aria-live="polite"></p>
         </form>
         <div class="members-list" id="members-list"></div>

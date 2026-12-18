@@ -31,6 +31,33 @@ function svc(path: string, init: RequestInit = {}) {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ROLES = ['admin', 'agent'];
 
+// Member row (or null) for an email address from cc_members.
+async function memberByEmail(email: string) {
+  const m = await svc(`/rest/v1/cc_members?email=eq.${encodeURIComponent(email)}&select=id,role,disabled`);
+  const rows = m.ok ? await m.json() : [];
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+// Find an existing login (auth user) by email. Pages through the user list.
+async function findAuthUser(email: string): Promise<Record<string, any> | null> {
+  for (let page = 1; page <= 20; page += 1) {
+    const res = await svc(`/auth/v1/admin/users?page=${page}&per_page=1000`);
+    if (!res.ok) break;
+    const data = await res.json().catch(() => ({}));
+    const users: Record<string, any>[] = Array.isArray(data?.users) ? data.users : [];
+    const hit = users.find((u) => String(u.email ?? '').toLowerCase() === email);
+    if (hit) return hit;
+    if (users.length < 1000) break;
+  }
+  return null;
+}
+
+function isBanned(u: Record<string, any>) {
+  if (!u.banned_until) return false;
+  const t = Date.parse(String(u.banned_until));
+  return Number.isFinite(t) && t > Date.now();
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return out({ error: 'Use POST.' }, 405);
@@ -63,14 +90,72 @@ Deno.serve(async (req) => {
   }
   const action = String(body.action ?? '');
 
+  // Tell the Members form whether this email already has a login, so it can
+  // add that login instead of asking for a new password.
+  if (action === 'check_account') {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!EMAIL.test(email)) return out({ error: 'Enter a valid email address.' }, 400);
+    const authUser = await findAuthUser(email);
+    const member = authUser ? await memberByEmail(email) : await memberByEmail(email);
+    return out({
+      exists: Boolean(authUser),
+      member: Boolean(member),
+      disabled: Boolean(member && member.disabled),
+      role: member ? member.role : null,
+    });
+  }
+
+  // Add a member. If the email already has a login (auth user), that account
+  // is added to the team as it is; its password is not touched. If not, a new
+  // login is created from the given password.
   if (action === 'create_member') {
     const email = String(body.email ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');
     const role = String(body.role ?? 'agent');
     const name = String(body.display_name ?? '').trim().slice(0, 80);
     if (!EMAIL.test(email)) return out({ error: 'Enter a valid email address.' }, 400);
-    if (password.length < 8) return out({ error: 'Use a password with at least 8 characters.' }, 400);
     if (!ROLES.includes(role)) return out({ error: 'Choose the agent or admin role.' }, 400);
+
+    const existing = await findAuthUser(email);
+    if (existing) {
+      const member = await memberByEmail(email);
+      if (member) {
+        return out({
+          error: member.disabled
+            ? `${email} is already a team member, but the account is disabled. Use Enable in the list below.`
+            : `${email} is already a team member.`,
+        }, 409);
+      }
+      // A login that was blocked before can join again. Clear the block.
+      if (isBanned(existing)) {
+        await svc(`/auth/v1/admin/users/${existing.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ ban_duration: 'none' }),
+        });
+      }
+      const metaName = String(existing.user_metadata?.display_name ?? '').trim();
+      const row = {
+        id: existing.id,
+        email,
+        display_name: name || metaName || email.split('@')[0],
+        role,
+        disabled: false,
+      };
+      const ins = await svc('/rest/v1/cc_members', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(row),
+      });
+      if (!ins.ok) {
+        const txt = await ins.text();
+        if (/duplicate|23505/i.test(txt)) return out({ error: `${email} is already a team member.` }, 409);
+        return out({ error: 'Could not add the member. ' + txt.slice(0, 200) }, 400);
+      }
+      return out({ ok: true, added_existing: true, member: row });
+    }
+
+    // No login uses this email: create a new account.
+    if (password.length < 8) return out({ error: 'No login uses this email yet. Enter a password with at least 8 characters to create one.' }, 400);
     const created = await svc('/auth/v1/admin/users', {
       method: 'POST',
       body: JSON.stringify({
@@ -84,7 +169,7 @@ Deno.serve(async (req) => {
     if (!created.ok) {
       const msg = String(createdData?.msg || createdData?.message || createdData?.error_description || '');
       if (created.status === 422 || /already|exists|registered/i.test(msg)) {
-        return out({ error: 'An account with this email already exists.' }, 409);
+        return out({ error: 'An account with this email already exists. Try again to add the existing login.' }, 409);
       }
       return out({ error: 'Could not create the account. ' + (msg || `Auth error ${created.status}`) }, 400);
     }
@@ -105,7 +190,7 @@ Deno.serve(async (req) => {
       await svc(`/auth/v1/admin/users/${createdData.id}`, { method: 'DELETE' });
       return out({ error: 'Could not save the member. ' + (await ins.text()).slice(0, 200) }, 400);
     }
-    return out({ ok: true, member: row });
+    return out({ ok: true, created: true, member: row });
   }
 
   // Every other action targets one existing member.
