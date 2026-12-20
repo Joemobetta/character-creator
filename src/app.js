@@ -34,6 +34,13 @@ let materials = null;
 let character = null;
 let webglOk = false;
 
+// Animation state (styles with character.userData.clips get an anim bar)
+let mixer = null;
+let clips = [];
+let currentClip = '';
+let animPaused = false;
+let lastFrame = 0;
+
 let needsRender = true;
 let wantAutoRotate = !motionQuery.matches;
 let interacting = false;
@@ -190,6 +197,7 @@ function initScene() {
   });
 
   webglOk = true;
+  setupAnimation();
   placeCamera();
   resize();
   if (typeof ResizeObserver !== 'undefined') {
@@ -235,9 +243,15 @@ function resize() {
   needsRender = true;
 }
 
-function tick() {
+function tick(now = 0) {
   requestAnimationFrame(tick);
   if (!webglOk) return;
+  const delta = lastFrame ? Math.min(0.05, Math.max(0, (now - lastFrame) / 1000)) : 0;
+  lastFrame = now;
+  if (mixer && !animPaused) {
+    mixer.update(delta);
+    needsRender = true;
+  }
   const moved = controls.update();
   if (moved || needsRender) {
     renderer.render(scene, camera);
@@ -282,7 +296,92 @@ function rebuildCharacter() {
   disposeCharacter(character);
   character = next;
   scene.add(character);
+  setupAnimation();
   needsRender = true;
+}
+
+// ---------------------------------------------------------------------------
+//  Animation bar (Idle / Walk / Run, when the style provides clips)
+// ---------------------------------------------------------------------------
+
+function setupAnimation() {
+  if (mixer) {
+    mixer.stopAllAction();
+    mixer = null;
+  }
+  clips = (character && character.userData && character.userData.clips) || [];
+  currentClip = '';
+  const bar = $('#anim-bar');
+  ui.pauseBtn = null;
+  if (!webglOk || !clips.length || !bar) {
+    if (bar) {
+      bar.hidden = true;
+      bar.textContent = '';
+    }
+    ui.animButtons = [];
+    return;
+  }
+  mixer = new THREE.AnimationMixer(character);
+  animPaused = motionQuery.matches;
+  bar.hidden = false;
+  bar.textContent = '';
+  ui.animButtons = clips.map((clip) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'anim-btn';
+    btn.textContent = clip.name;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.addEventListener('click', () => playClip(clip.name, true));
+    bar.append(btn);
+    return { el: btn, name: clip.name };
+  });
+  const pause = document.createElement('button');
+  pause.type = 'button';
+  pause.className = 'anim-btn anim-pause';
+  pause.addEventListener('click', toggleAnimPause);
+  bar.append(pause);
+  ui.pauseBtn = pause;
+  playClip(clips[0].name, true);
+}
+
+function playClip(name, restart = false) {
+  if (!mixer) return;
+  const clip = clips.find((c) => c.name === name);
+  if (!clip) return;
+  if (currentClip === name && !restart) return;
+  currentClip = name;
+  mixer.stopAllAction();
+  const action = mixer.clipAction(clip);
+  action.reset();
+  action.setLoop(THREE.LoopRepeat, Infinity);
+  action.play();
+  mixer.timeScale = animPaused ? 0 : 1;
+  syncAnimUI();
+  needsRender = true;
+}
+
+function toggleAnimPause() {
+  if (!mixer) return;
+  animPaused = !animPaused;
+  mixer.timeScale = animPaused ? 0 : 1;
+  syncAnimUI();
+  needsRender = true;
+  announce(animPaused ? 'Animation paused.' : `Animation playing: ${currentClip}.`);
+}
+
+function syncAnimUI() {
+  for (const b of ui.animButtons || []) {
+    b.el.setAttribute('aria-pressed', b.name === currentClip ? 'true' : 'false');
+  }
+  if (ui.pauseBtn) {
+    ui.pauseBtn.textContent = animPaused ? 'Play' : 'Pause';
+    ui.pauseBtn.setAttribute('aria-pressed', animPaused ? 'true' : 'false');
+  }
+}
+
+function setAnimation(name) {
+  playClip(name, false);
+  return currentClip;
 }
 
 function applyMotionPreference() {
@@ -346,7 +445,7 @@ function switchStyle(id) {
 //  Controls panel (built from the style's category list)
 // ---------------------------------------------------------------------------
 
-const ui = { buttons: [], tabs: [], panels: [] };
+const ui = { buttons: [], tabs: [], panels: [], animButtons: [], pauseBtn: null };
 
 function buildControlsPanel() {
   const tablist = $('#tabs');
@@ -616,7 +715,7 @@ async function buildGLB() {
   const exporter = new GLTFExporter();
   const restore = swapForExport(character);
   try {
-    return await exporter.parseAsync(character, { binary: true, onlyVisible: true });
+    return await exporter.parseAsync(character, { binary: true, onlyVisible: true, animations: clips });
   } finally {
     restore();
   }
@@ -640,11 +739,17 @@ async function inspectGLB(buffer) {
     }
   });
   const bounds = new THREE.Box3().setFromObject(gltf.scene);
+  const animationNames = (gltf.animations || []).map((a) => a.name);
+  let bones = 0;
+  gltf.scene.traverse((o) => { if (o.isBone) bones += 1; });
   return {
     meshes,
     triangles,
     names,
     materials: [...materialsSeen],
+    bones,
+    animations: animationNames.length,
+    animationNames,
     minY: bounds.min.y,
     maxY: bounds.max.y,
     minX: bounds.min.x,
@@ -666,15 +771,18 @@ async function onDownload() {
   try {
     const buffer = await buildGLB();
     const info = await inspectGLB(buffer);
+    const wantsAnim = clips.length > 0;
     const sane = info.meshes > 0
       && Math.abs(info.minY) < 0.02
       && info.maxY > 1.6
-      && info.maxY < 2.3;
+      && info.maxY < 2.3
+      && (!wantsAnim || info.animations > 0);
     if (!sane) {
-      throw new Error(`the reload check failed (${info.meshes} meshes, feet at ${info.minY.toFixed(2)}, top at ${info.maxY.toFixed(2)})`);
+      throw new Error(`the reload check failed (${info.meshes} meshes, feet at ${info.minY.toFixed(2)}, top at ${info.maxY.toFixed(2)}, ${info.animations} animations)`);
     }
 
-    const fileName = `${fileBase}.glb`;
+    // If the style changed while the export was running, use its name if possible.
+    const fileName = `${style.id === config.style ? fileBase : fileBase}.glb`;
     const blob = new Blob([buffer], { type: 'model/gltf-binary' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -687,9 +795,12 @@ async function onDownload() {
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 
     const kb = Math.max(1, Math.round(buffer.byteLength / 1024));
+    const animText = info.animations
+      ? `, ${info.animations} animations (${info.animationNames.join(', ')}), ${info.bones} bones`
+      : '';
     setExportStatus(
-      `${fileName} saved: ${kb} KB, ${Math.round(info.triangles).toLocaleString('en-US')} triangles, ${info.meshes} named meshes, `
-      + `${info.height.toFixed(2)} m tall with gear, feet at 0. Reload check passed.`,
+      `${fileName} saved: ${kb} KB, ${Math.round(info.triangles).toLocaleString('en-US')} triangles, ${info.meshes} named meshes${animText}, `
+      + `${info.height.toFixed(2)} m tall, feet at 0. Reload check passed.`,
       'ok',
     );
     announce(`Download started: ${fileName}.`);
@@ -745,6 +856,11 @@ function init() {
     switchStyle,
     buildGLB,
     inspectGLB,
+    getAnimations: () => clips.map((c) => c.name),
+    getCurrentAnimation: () => currentClip,
+    setAnimation,
+    playClip,
+    toggleAnimPause,
   };
 }
 
