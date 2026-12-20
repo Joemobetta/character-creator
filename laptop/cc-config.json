@@ -1,0 +1,6 @@
+{
+  "apiKey": "PZI1DcbpQ51pcTiesPKFc2iMLuu5_kySokMN-AFeTO0",
+  "hostname": "cc-api.joemobetta.com",
+  "port": 8765,
+  "note": "Public settings shared by the website and the laptop server. The key is not a secret password: it is in the website code so the public site can call the laptop. It only blocks random scanners. The tunnel token is separate and private; it is never stored in this repository."
+}
