@@ -2,19 +2,21 @@
 //  humanoid.js — shared engine for the smooth, rigged character styles.
 //
 //  Every style (Realistic, Anime) passes a small "spec" (joint positions,
-//  head size, eye shapes, torso profile). This file builds one merged,
-//  skinned character from smooth primitives, paints it with canvas detail
-//  textures, and makes three animation clips: Idle, Walk and Run.
+//  head size, eye shapes, torso profile). The engine is split into:
+//    humanoid.js        options, geometry helpers, geometry bucket (this file)
+//    humanoid-rig.js    skeleton, skin weights, body / outfits / arms
+//    humanoid-head.js   head, face, eyes, hair, accessories
+//    humanoid-anim.js   Idle / Walk / Run clips, textures, materials, controls
+//    humanoid-build.js  assembly: buildHumanoid()
 //
 //  Units are metres. Feet rest at y = 0. The character faces +Z.
 // ============================================================================
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+export const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // ---------------------------------------------------------------------------
 //  Options shared by both styles
@@ -177,31 +179,8 @@ export function torus(R, r, x, y, z, rotX = 0, rotY = 0, rotZ = 0, arc = Math.PI
   return g;
 }
 
-function interpProfile(points, y) {
-  if (y <= points[0][1]) return points[0][0];
-  for (let i = 1; i < points.length; i++) {
-    const [r1, y1] = points[i];
-    const [r0, y0] = points[i - 1];
-    if (y <= y1) return lerp(r0, r1, (y - y0) / Math.max(1e-6, y1 - y0));
-  }
-  return points[points.length - 1][0];
-}
-
-/** Width scale for the torso at height y, from the build option. */
-function torsoFactor(y, J, hb) {
-  const waistF = hb.waist;
-  const chestF = hb.shoulder;
-  const hipF = (hb.waist + 1) / 2;
-  const w0 = J.spine.y - 0.10;
-  const w1 = J.spine.y + 0.02;
-  if (y <= w0) return hipF;
-  if (y <= w1) return lerp(hipF, waistF, (y - w0) / (w1 - w0));
-  if (y <= J.chest.y) return lerp(waistF, chestF, (y - w1) / Math.max(1e-6, J.chest.y - w1));
-  return chestF;
-}
-
 /** Geometry bucket: one list per material slot, with an optional forced bone. */
-class Bucket {
+export class Bucket {
   constructor() {
     this.map = new Map();
   }
