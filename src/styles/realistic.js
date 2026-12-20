@@ -5,7 +5,7 @@
 //  Run clips. Faces +Z, feet at y = 0.
 // ============================================================================
 
-import { buildHumanoid, createHumanoidMaterials, applyHumanoidColors, makeCategories } from './humanoid.js';
+import { buildHumanoid, createHumanoidMaterials, applyHumanoidColors, makeCategories } from './humanoid-build.js';
 
 const SKIN = [
   { name: 'Fair', hex: '#f1d0b5' },
