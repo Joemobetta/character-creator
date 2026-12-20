@@ -73,6 +73,44 @@
   color: inherit;
 }
 
+/* Animation picker (Idle / Walk / Run / Pause) in the export bar */
+.anim-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.anim-btn {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s, color 0.12s;
+}
+
+.anim-btn:hover {
+  border-color: #b5b0a4;
+  background: #faf8f4;
+}
+
+.anim-btn[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.anim-pause {
+  margin-left: auto;
+  color: var(--ink-2);
+}
+
 @media (max-width: 600px) {
   .style-bar {
     padding: 12px 14px 0;
