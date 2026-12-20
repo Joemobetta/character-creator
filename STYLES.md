@@ -4,12 +4,28 @@ This builder is a set of **named styles**. A style owns its own parts, colours,
 materials and 3D assembly. The page, the live preview, randomize, reset, share
 links and the `.glb` export are generic and work with every style.
 
-Current styles:
+Current styles (the old Low Poly and flat Anime styles were replaced):
 
 | id | Name | What it is |
 | --- | --- | --- |
-| `lowpoly` | Low Poly | The original flat-shaded game character. Under 2,000 triangles. |
-| `anime` | Anime | A toon character with big eyes, a 3-step cel-shaded look, anime hair, school / hero / hoodie / coat outfits and simple gear. |
+| `anime` | Anime | Stylised game hero: larger head, slim proportions, big expressive eyes, bold hair shapes, bright colours. |
+| `realistic` | Realistic | Modern game look: natural human proportions, sculpted face with nose, lips and ears, textured skin and practical outfits. |
+
+Both styles share the engine in `src/styles/humanoid.js`:
+
+- smooth, rounded meshes merged into one `SkinnedMesh` per material slot;
+- a 19-bone humanoid skeleton with distance-based skin weights;
+- canvas-painted detail textures (skin, hair, fabric, denim, leather) that are
+  embedded in the exported `.glb`;
+- three animation clips on every character: **Idle**, **Walk**, **Run**.
+
+A style file (`anime.js`, `realistic.js`) only supplies a palette, defaults and
+base data: a `spec` object with joint heights, head size, torso radii profile,
+eye shape table and a few flags (`ears`, `eyeStyle`).
+
+The old `lowpoly.js`, `parts.js`, `builder.js` and `shapes.js` files are kept
+for reference but are no longer registered. Old share links with
+`"style":"lowpoly"` load the first style (Anime) with default options.
 
 ## How to add a style (or a new character type)
 
