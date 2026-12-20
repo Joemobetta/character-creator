@@ -263,9 +263,11 @@ async function refreshConnection() {
       ? '3D laptop: online and ready.'
       : '3D laptop: online, still loading the model (this can take a minute).';
     conn.className = 'p3d-conn online';
+    showOnly('');
   } else {
+    // Show the offline help right away so nobody has to guess what to do.
+    showOffline();
     conn.textContent = '3D laptop: offline.';
-    conn.className = 'p3d-conn offline';
   }
 }
 
