@@ -11,6 +11,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { STYLES, getStyle } from './styles/index.js';
 import { cloneConfig, normalizeConfig, randomConfig, encodeConfig, decodeConfig } from './styles/kit.js';
 import { disposeCharacter } from './builder.js';
+import './photo3d.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -40,6 +41,11 @@ let clips = [];
 let currentClip = '';
 let animPaused = false;
 let lastFrame = 0;
+
+// Externally generated model (Photo to 3D / Sprite to 3D) shown in the stage
+let externalModel = null;
+let externalBytes = null;
+let externalName = '';
 
 let needsRender = true;
 let wantAutoRotate = !motionQuery.matches;
@@ -252,6 +258,10 @@ function tick(now = 0) {
     mixer.update(delta);
     needsRender = true;
   }
+  if (externalModel && wantAutoRotate && !interacting) {
+    externalModel.rotation.y += delta * 0.6;
+    needsRender = true;
+  }
   const moved = controls.update();
   if (moved || needsRender) {
     renderer.render(scene, camera);
@@ -291,6 +301,7 @@ function onCanvasKey(event) {
 
 function rebuildCharacter() {
   if (!webglOk) return;
+  clearExternalModel();
   const next = style.build(config, materials);
   scene.remove(character);
   disposeCharacter(character);
@@ -298,6 +309,103 @@ function rebuildCharacter() {
   scene.add(character);
   setupAnimation();
   needsRender = true;
+}
+
+// ---------------------------------------------------------------------------
+//  External models (Photo to 3D / Sprite to 3D)
+// ---------------------------------------------------------------------------
+
+function clearExternalModel() {
+  if (externalModel && scene) {
+    scene.remove(externalModel);
+    externalModel.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const key of Object.keys(m)) {
+          const v = m[key];
+          if (v && v.isTexture) v.dispose();
+        }
+        m.dispose();
+      }
+    });
+  }
+  const had = !!externalModel;
+  externalModel = null;
+  externalBytes = null;
+  externalName = '';
+  if (character) character.visible = true;
+  if (controls && camera && had) {
+    controls.target.set(0, 0.92, 0);
+    controls.autoRotate = false;
+    placeCamera();
+  }
+  const result = $('#p3d-result');
+  if (result) result.hidden = true;
+  const animBar = $('#anim-bar');
+  if (animBar && clips.length) animBar.hidden = false;
+  if (mixer) mixer.timeScale = animPaused ? 0 : 1;
+  needsRender = true;
+}
+
+/** Put a generated .glb (from the laptop) in the stage instead of the builder character. */
+async function loadExternalGLB(buffer, opts = {}) {
+  if (!webglOk) throw new Error('The 3D view is not available in this browser.');
+  const gltf = await new GLTFLoader().parseAsync(buffer, '');
+  const root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+  if (!root) throw new Error('The model file is empty.');
+  clearExternalModel();
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const span = Math.max(size.x, size.y, size.z);
+  if (!isFinite(span) || span <= 0.0001) throw new Error('The model file has no shape in it.');
+  const targetHeight = opts.height || 1.7;
+  const scale = Math.min(targetHeight / Math.max(0.0001, size.y), 1.9 / span);
+  // Centre on the vertical axis and stand it on the ground.
+  root.position.set(-center.x, -box.min.y, -center.z);
+  root.scale.multiplyScalar(scale);
+  const holder = new THREE.Group();
+  holder.name = 'ExternalModel';
+  holder.add(root);
+  scene.add(holder);
+  externalModel = holder;
+  externalBytes = buffer.slice(0);
+  externalName = opts.filename || 'photo3d-model.glb';
+  if (character) character.visible = false;
+  if (mixer) mixer.timeScale = 0;
+  const animBar = $('#anim-bar');
+  if (animBar) animBar.hidden = true;
+
+  const top = size.y * scale;
+  controls.target.set(0, top * 0.5, 0);
+  controls.autoRotate = false;
+  const dir = camera.position.clone().sub(controls.target);
+  if (dir.lengthSq() < 1e-6) dir.set(0.35, 0.12, 0.93);
+  dir.normalize();
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const aspect = Math.max(0.3, stage.clientWidth / Math.max(1, stage.clientHeight));
+  const need = top * 1.3 + 0.35;
+  const dist = clamp(Math.max(need / (2 * half), need / (2 * half * aspect)), controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).addScaledVector(dir, dist);
+  controls.update();
+
+  const result = $('#p3d-result');
+  const text = $('#p3d-result-text');
+  if (result) result.hidden = false;
+  if (text) text.textContent = opts.label || 'Your model is in the viewer. It is a static mesh (no skeleton). Turn it, then download the .glb.';
+  needsRender = true;
+  announce('3D model loaded in the viewer.');
+  return { height: top, meshes: (() => { let n = 0; root.traverse((o) => { if (o.isMesh) n += 1; }); return n; })() };
 }
 
 // ---------------------------------------------------------------------------
@@ -764,6 +872,22 @@ async function onDownload() {
   const btn = $('#btn-download');
   const label = $('#btn-download-label');
   if (!webglOk || btn.disabled) return;
+  if (externalModel && externalBytes) {
+    // The stage shows a generated model: download that exact file.
+    const blob = new Blob([externalBytes], { type: 'model/gltf-binary' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = externalName;
+    a.rel = 'noopener';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setExportStatus(`${externalName} saved (${Math.max(1, Math.round(externalBytes.byteLength / 1024))} KB). This is the model the laptop made, unchanged.`, 'ok');
+    announce(`Download started: ${externalName}.`);
+    return;
+  }
   const fileBase = style.fileBase;
   btn.disabled = true;
   if (label) label.textContent = 'Building .glb…';
@@ -861,6 +985,9 @@ function init() {
     setAnimation,
     playClip,
     toggleAnimPause,
+    loadExternalGLB,
+    clearExternalModel,
+    hasExternalModel: () => !!externalModel,
   };
 }
 
