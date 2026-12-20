@@ -5,10 +5,10 @@
 // ============================================================================
 
 import { prepareStyle } from './kit.js';
-import { lowpoly } from './lowpoly.js';
 import { anime } from './anime.js';
+import { realistic } from './realistic.js';
 
-export const STYLES = [lowpoly, anime].map(prepareStyle);
+export const STYLES = [anime, realistic].map(prepareStyle);
 
 export function getStyle(id) {
   return STYLES.find((s) => s.id === id) || STYLES[0];
